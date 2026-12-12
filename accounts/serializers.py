@@ -173,3 +173,9 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
             )
 
         return attrs
+
+
+class ResendVerificationSerializer(serializers.Serializer):
+    """Valide l'adresse email pour le renvoi du lien de vérification."""
+
+    email = serializers.EmailField()

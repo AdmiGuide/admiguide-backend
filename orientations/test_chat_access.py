@@ -28,12 +28,14 @@ class ChatAccessTests(TestCase):
             email="proprietaire@example.com",
             password="MotDePasseTest123!",
             nom_complet="Utilisateur propriétaire",
+            is_email_verified=True,
         )
 
         self.autre_utilisateur = utilisateur.objects.create_user(
             email="autre@example.com",
             password="MotDePasseTest123!",
             nom_complet="Autre utilisateur",
+            is_email_verified=True,
         )
 
         self.situation = SituationAdministrative.objects.create(

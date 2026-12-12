@@ -166,20 +166,33 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 
-# Email
-# En développement, les e-mails sont affichés
-# directement dans le terminal Django.
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Configuration des emails transactionnels.
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend",
+)
 
-DEFAULT_FROM_EMAIL = "AdmiGuide <noreply@admiguide.local>"
+# Clé API utilisée pour communiquer avec Brevo.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+
+# Adresse utilisée pour envoyer les emails.
+DEFAULT_FROM_EMAIL = os.getenv(
+    "DEFAULT_FROM_EMAIL",
+    "AdmiGuide <noreply@admiguide.local>",
+)
 
 
 # Configure JWT pour l'authentification et drf-spectacular pour générer la documentation de l'API.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.VerifiedJWTAuthentication",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+
+    # Limite les demandes de renvoi de vérification.
+    "DEFAULT_THROTTLE_RATES": {
+        "resend_verification": "5/hour",
+    },
 }
 
 
@@ -190,6 +203,11 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
+
+    # Vérifie l'état du compte avant l'obtention des tokens.
+    "USER_AUTHENTICATION_RULE": (
+        "accounts.authentication.verified_user_authentication_rule"
+    ),
 }
 
 

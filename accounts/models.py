@@ -84,6 +84,11 @@ class User(AbstractUser):
         verbose_name="nom complet",
     )
 
+    # Indique si l'utilisateur a confirmé son adresse email.
+    is_email_verified = models.BooleanField(
+        default=False,
+    )
+
 
     # L'email devient l'identifiant utilisé pour la connexion.
     USERNAME_FIELD = "email"
