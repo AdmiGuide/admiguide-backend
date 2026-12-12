@@ -273,27 +273,15 @@ class PensionsDecesOrientationTest(APITestCase):
             )
         )
 
-        # Les autres codes sont nécessaires car
-        # OrientationService vérifie que le référentiel MVP
-        # est complet avant d'appeler l'IA.
-        DemarcheAdministrative.objects.create(
-            code="REMPLACEMENT_PASSEPORT_PERDU",
-            intitule="Remplacement passeport perdu",
-            description="Test.",
-        )
-
-
-        DemarcheAdministrative.objects.create(
-            code="REGULARISATION_BAIL",
-            intitule="Régularisation par voie de bail",
-            description="Test.",
-        )
-
-        DemarcheAdministrative.objects.create(
-            code="ACQUISITION_MUTATION_TITRE_FONCIER",
-            intitule="Acquisition et mutation d'un bien sous titre foncier",
-            description="Test.",
-        )
+        # Complète le référentiel MVP nécessaire aux tests.
+        for code in sorted(MVP_DEMARCHE_CODES):
+            DemarcheAdministrative.objects.get_or_create(
+                code=code,
+                defaults={
+                    "intitule": code.replace("_", " ").capitalize(),
+                    "description": "Démarche de test.",
+                },
+            )
 
     @patch(
         "orientations.services.orientation_service."
@@ -588,28 +576,14 @@ class FoncierOrientationTest(APITestCase):
             description="Démarche foncière de test.",
         )
 
-        # Les autres démarches sont nécessaires car
-        # OrientationService vérifie que tout le MVP est présent.
-        autres_demarches = [
-            (
-                "REMPLACEMENT_PASSEPORT_PERDU",
-                "Remplacement passeport perdu",
-            ),
-            (
-                "REVERSION_PENSION_CAPITAL_DECES_ACTIVITE",
-                "Réversion pension et capital-décès",
-            ),
-            (
-                "REVERSION_PENSION_APRES_RETRAITE",
-                "Réversion pension après retraite",
-            ),
-        ]
-
-        for code, intitule in autres_demarches:
-            DemarcheAdministrative.objects.create(
+        # Complète le référentiel MVP nécessaire aux tests.
+        for code in sorted(MVP_DEMARCHE_CODES):
+            DemarcheAdministrative.objects.get_or_create(
                 code=code,
-                intitule=intitule,
-                description="Test.",
+                defaults={
+                    "intitule": code.replace("_", " ").capitalize(),
+                    "description": "Démarche de test.",
+                },
             )
 
     @patch(

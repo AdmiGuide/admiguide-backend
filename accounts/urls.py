@@ -12,12 +12,20 @@ from .views import (
     AdminUserDetailView,
     PasswordResetRequestView,
     PasswordResetConfirmView,
+    EmailVerificationView,
+    ResendVerificationView,
 )
 
 
 urlpatterns = [
     # Création d'un nouveau compte utilisateur.
     path("register/", RegisterView.as_view(), name="register"),
+
+    # Confirmation de l'adresse email.
+    path("verify-email/<uidb64>/<token>/", EmailVerificationView.as_view(), name="verify-email",),
+
+    # Renvoi du lien de vérification.
+    path("resend-verification/", ResendVerificationView.as_view(), name="resend-verification",),
 
     # Authentifie l'utilisateur et retourne un access token et un refresh token.
     path("login/", TokenObtainPairView.as_view(), name="login"),
