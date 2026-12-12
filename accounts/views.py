@@ -26,10 +26,22 @@ from .serializers import (
     RegisterSerializer,
     PasswordResetRequestSerializer,
     PasswordResetConfirmSerializer,
+    ResendVerificationSerializer,
 )
 from config.pagination import StandardPagination
 from rest_framework.filters import SearchFilter # type: ignore
 
+import requests
+from django.db import transaction
+from rest_framework.exceptions import APIException
+
+from .email_service import send_verification_email
+from .tokens import email_verification_token
+import logging
+from django.core.cache import cache
+from rest_framework.throttling import ScopedRateThrottle
+
+logger = logging.getLogger(__name__)
 
 class RegisterView(generics.CreateAPIView):
     """Permet à un visiteur de créer un compte utilisateur."""
@@ -39,6 +51,143 @@ class RegisterView(generics.CreateAPIView):
 
     # L'inscription doit être accessible sans être connecté.
     permission_classes = [AllowAny]
+
+    def perform_create(self, serializer):
+        """Crée le compte et envoie l'email de vérification."""
+
+        with transaction.atomic():
+
+            user = serializer.save()
+
+            try:
+                sent_count = send_verification_email(user)
+
+                if sent_count != 1:
+                    raise APIException(
+                        "Impossible d'envoyer l'e-mail de vérification."
+                    )
+
+            except requests.RequestException:
+                raise APIException(
+                    "Le service d'envoi d'e-mails est "
+                    "temporairement indisponible."
+                )
+
+
+class EmailVerificationView(APIView):
+    """Permet de confirmer l'adresse email d'un utilisateur."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request, uidb64, token):
+
+        with transaction.atomic():
+
+            # Récupère l'utilisateur à partir de son identifiant.
+            try:
+                user_id = force_str(
+                    urlsafe_base64_decode(uidb64)
+                )
+
+                user = User.objects.select_for_update().get(
+                    pk=user_id,
+                    is_active=True,
+                )
+
+            except (
+                TypeError,
+                ValueError,
+                OverflowError,
+                User.DoesNotExist,
+            ):
+                return Response(
+                    {
+                        "detail": "Le lien de vérification est invalide."
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Vérifie la validité du token.
+            if not email_verification_token.check_token(user, token):
+                return Response(
+                    {
+                        "detail": (
+                            "Le lien de vérification est invalide, "
+                            "expiré ou déjà utilisé."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Confirme l'adresse email.
+            user.is_email_verified = True
+
+            user.save(
+                update_fields=["is_email_verified"]
+            )
+
+        return Response(
+            {
+                "detail": "Votre adresse e-mail a été vérifiée avec succès."
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResendVerificationView(APIView):
+    """Permet de demander un nouveau lien de vérification."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    # Limite la fréquence des demandes.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "resend_verification"
+
+    def post(self, request):
+
+        serializer = ResendVerificationSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+
+        user = User.objects.filter(
+            email__iexact=email,
+            is_active=True,
+            is_email_verified=False,
+        ).first()
+
+        if user:
+            cache_key = f"verification_email:{user.pk}"
+
+            # Limite le renvoi à un email par minute et par compte.
+            if cache.add(cache_key, True, timeout=60):
+                try:
+                    sent_count = send_verification_email(user)
+
+                    if sent_count != 1:
+                        logger.warning(
+                            "Email de vérification non envoyé."
+                        )
+
+                except requests.RequestException:
+                    logger.warning(
+                        "Échec du renvoi de l'email de vérification."
+                    )
+
+        # Ne révèle pas si le compte existe.
+        return Response(
+            {
+                "detail": (
+                    "Si un compte non vérifié correspond à cette "
+                    "adresse e-mail, un lien de vérification "
+                    "vous sera envoyé."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class PasswordResetRequestView(APIView):
@@ -89,13 +238,6 @@ class PasswordResetRequestView(APIView):
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[user.email],
             )
-
-            # Affiche un lien facile à copier pendant le développement.
-            if settings.DEBUG:
-                print(
-                    "\nLien de réinitialisation :\n"
-                    f"{reset_url}\n"
-                )
 
         return Response(
             {
